@@ -525,13 +525,33 @@ file_teeth :: proc() {
 	measure_regions()
 }
 
+/** The whole painting in CIELAB; each colour is worked out once while it stays in the table. */
+picture_lab :: proc() -> []V3 {
+	SLOTS :: 1 << 16
+	Known :: struct { key: u32, tone: V3 }
+	known := make([]Known, SLOTS)
+	out := make([]V3, W * H)
+	for c, i in img {
+		key := (u32(c.x) << 16 | u32(c.y) << 8 | u32(c.z)) + 1
+		k := &known[(key * 2654435761) >> 16]
+		if k.key != key do k^ = {key, lab(c)}
+		out[i] = k.tone
+	}
+	return out
+}
+
 split_fades :: proc() {
+	tones := picture_lab()
+	far := make([]bool, W * H)
+	core := make([]bool, W * H)
 	for _ in 0 ..< 5 {
-		far := make([]bool, W * H)
-		for c, i in img do far[i] = linalg.length(lab(c) - lab(mean[label[i]])) > FADE
-		core := make([]bool, W * H)
+		middle := make([]V3, len(mean))
+		for m, l in mean do middle[l] = lab(m)
+		for t, i in tones do far[i] = linalg.length(t - middle[label[i]]) > FADE
+		slice.fill(core, false)
 		for y in 1 ..< H - 1 do for x in 1 ..< W - 1 {
 			i := y * W + x
+			if !far[i] do continue
 			all := true
 			for v in -1 ..= 1 do for u in -1 ..= 1 do all &&= far[i + v * W + u] && label[i + v * W + u] == label[i]
 			core[i] = all
@@ -569,9 +589,10 @@ split_fades :: proc() {
 				}
 				return false
 			}
+			tone := lab(tint)
 			for k := 0; k < len(comp); k += 1 do for d in ([4]int{-1, 1, -W, W}) {
 				j := comp[k] + d
-				if j < 0 || j >= W * H || label[j] != own || solid(j, own) || linalg.length(lab(img[j]) - lab(tint)) > 2 * FADE do continue
+				if j < 0 || j >= W * H || label[j] != own || linalg.length(tones[j] - tone) > 2 * FADE || solid(j, own) do continue
 				label[j] = l; core[j] = false
 				append(&comp, j)
 			}

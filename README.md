@@ -19,7 +19,7 @@ Every tenth painting from a set of 581 cartoon heads, 59 in all, drawn by each t
 | Shapes used | **125** | 1,022 | 3,736 |
 | Closest to the painting | **59 of 59** | 0 | 0 |
 
-Unpaint was tuned on this kind of picture and the other two were not; they also take any image, photos included. VTracer got the better of two detailed settings on each painting, ImageTracer the best of three. VTracer is faster: about 0.2 s a picture to Unpaint's 0.5 s. "Visibly off" means a colour distance above 10 in CIELAB, counted inside the subject.
+Unpaint was tuned on this kind of picture and the other two were not; they also take any image, photos included. VTracer got the better of two detailed settings on each painting, ImageTracer the best of three. VTracer is a little faster: 0.15 to 0.24 s a picture, depending on the setting, to Unpaint's 0.3 s. "Visibly off" means a colour distance above 10 in CIELAB, counted inside the subject.
 
 ## Use
 
