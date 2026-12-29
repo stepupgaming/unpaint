@@ -1,4 +1,4 @@
-"""Draws every PNG in a folder through Unpaint and names the bad ones: `judge.py unpaint.exe PICTURES OUT_DIR [--against] [names]`. `--against` also scores VTracer."""
+"""Draws every PNG in a folder through Unpaint and names the bad ones: `judge.py unpaint.exe PICTURES OUT_DIR [--against] [--also=TOOL=DIR] [names]`. `--against` also scores VTracer, and each `--also` the SVGs another tool wrote to a folder."""
 import json
 import pathlib
 import re
@@ -55,7 +55,7 @@ def lids(src, text):
 
 
 def one(job):
-    exe, folder, out, name, against = job
+    exe, folder, out, name, against, also = job
     src = pathlib.Path(folder) / f"{name}.png"
     img = cv2.imread(str(src))
     h, w = img.shape[:2]
@@ -82,29 +82,38 @@ def one(job):
             got = score(draw(svg, w, h), real, mask) | {"ms": took, "shapes": svg.count("<path"), "way": k}
             if "vtracer" not in row or got["off"] < row["vtracer"]["off"]:
                 row["vtracer"] = got
+    for tool, where in also:
+        ready = pathlib.Path(where) / f"{name}.svg"
+        if ready.exists():
+            svg = ready.read_text(encoding="utf8")
+            got = score(draw(svg, w, h), real, mask) | {"shapes": svg.count("<path")}
+            if tool not in row or got["off"] < row[tool]["off"]:
+                row[tool] = got
     return row
 
 
 if __name__ == "__main__":
     exe, folder, out = sys.argv[1:4]
     exe = str(pathlib.Path(exe).resolve())
-    names = [a for a in sys.argv[4:] if a != "--against"] or [p.stem for p in sorted(pathlib.Path(folder).glob("*.png"))]
+    names = [a for a in sys.argv[4:] if not a.startswith("--")] or [p.stem for p in sorted(pathlib.Path(folder).glob("*.png"))]
+    also = [tuple(a[7:].split("=", 1)) for a in sys.argv if a.startswith("--also=")]
+    others = ["vtracer", *dict(also)]
     pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     began = time.time()
     with ProcessPoolExecutor(10) as pool:
-        rows = list(pool.map(one, [(exe, folder, out, n, "--against" in sys.argv) for n in names], chunksize=4))
+        rows = list(pool.map(one, [(exe, folder, out, n, "--against" in sys.argv, also) for n in names], chunksize=4))
     pathlib.Path(f"{out}/judge.json").write_text(json.dumps(rows))
     print(f"{len(rows)} paintings in {time.time() - began:.0f} s")
     for r in rows:
         if "fault" in r:
             print("FAILED", r["name"], r["fault"])
     good = [r for r in rows if "unpaint" in r]
-    for who in ("unpaint", "vtracer"):
+    for who in ["unpaint", *others]:
         s = [r[who] for r in good if who in r]
         if s:
             q = lambda k: np.array([v[k] for v in s])
             print(f"{who:9} {len(s)}: off median {np.median(q('off')):.2f}% mean {q('off').mean():.2f}% worst tenth {np.percentile(q('off'), 90):.2f}%, colour distance {q('mean').mean():.2f}, largest spot median {np.median(q('spot')):.0f} px, outline slips on {(q('outline') > 60).sum()}, dark nicks {q('nicks').mean():.1f} each")
-    for who in ("vtracer",):
+    for who in others:
         s = [r for r in good if who in r]
         if s:
             print(f"closer than {who} on {sum(r['unpaint']['off'] < r[who]['off'] for r in s)} of {len(s)}")
