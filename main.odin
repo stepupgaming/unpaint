@@ -603,6 +603,10 @@ split_fades :: proc() {
 	}
 }
 
+HOLE, HOLE_KEYED, HOLE_LIKE :: 500, 100, 1.5
+/** Paper seen through the object: painted the paper's own flat colour and closed in all round. */
+is_hole :: proc(l: int) -> bool { return i32(l) != backdrop && area[l] > (lab(mean[backdrop]).y < -60 ? HOLE_KEYED : HOLE) && linalg.length(lab(mean[l]) - lab(mean[backdrop])) < HOLE_LIKE }
+
 backdrop: i32
 find_backdrop :: proc() {
 	backdrop = label[4 * W + 4]
@@ -1717,6 +1721,9 @@ uncross :: proc(d: []Dot) -> []Dot {
 	return out[:]
 }
 
+/** The least a loose piece measures, of the largest one, to count as part of the object like it: the dot of a question mark. */
+PIECE :: 0.04
+
 write :: proc(name, picture, out_path, svg_path: string) -> (shapes, dots: int) {
 	head: []Dot
 	most: f32
@@ -1724,7 +1731,11 @@ write :: proc(name, picture, out_path, svg_path: string) -> (shapes, dots: int) 
 	for loop in rims { d := dots_of(loop, -1, rank); a := area_of(d); if abs(a) > abs(most) { most = a; head = d } }
 	head = uncross(head)
 	lo, hi := V2(1e9), V2(-1e9)
-	for d in head { lo = linalg.min(lo, d.p); hi = linalg.max(hi, d.p) }
+	for loop in rims {
+		d := dots_of(loop, -1, rank)
+		if area_of(d) / most < PIECE do continue
+		for q in d { lo = linalg.min(lo, q.p); hi = linalg.max(hi, q.p) }
+	}
 	mid := (lo + hi) / 2
 	half := max(hi.x - lo.x, hi.y - lo.y) / 2
 
@@ -1760,7 +1771,7 @@ write :: proc(name, picture, out_path, svg_path: string) -> (shapes, dots: int) 
 	for loop in rims {
 		d := dots_of(loop, -1, rank)
 		if len(d) < 3 || area_of(d) * most <= 0 || share_inside(d, head) > 0 do continue
-		line(&tx, &sv, fmt.tprintf("crumb%d ink bare line 0", crumb), "#0a0a0c", d, mid, half)
+		line(&tx, &sv, fmt.tprintf("crumb%d ink %s", crumb, area_of(d) / most < PIECE ? "bare line 0" : "line 2"), "#0a0a0c", d, mid, half)
 		crumb += 1; shapes += 1; dots += len(d)
 	}
 	for p, k in patches {
@@ -1770,7 +1781,7 @@ write :: proc(name, picture, out_path, svg_path: string) -> (shapes, dots: int) 
 	}
 	for l, k in order do for loop, part in best[l] {
 		d := dots_of(loop, i32(l), rank)
-		if len(d) < 3 do continue
+		if len(d) < 3 || is_hole(l) do continue
 		q := inks[ink_of[l]]
 		line(&tx, &sv, said(part == 0 ? fmt.tprintf("s%d", k) : fmt.tprintf("s%d-%d", k, part), q.word, place(d, head)), hex(q.color), d, mid, half)
 		shapes += 1; dots += len(d)
@@ -1779,7 +1790,16 @@ write :: proc(name, picture, out_path, svg_path: string) -> (shapes, dots: int) 
 		d := stroke_ring(s)
 		c := s.ellipse ? s.c : s.pts[len(s.pts) / 2]
 		out := at(int(c.x), int(c.y)) == backdrop
+		if !out && share_inside(d, head) < 0.05 do continue
 		line(&tx, &sv, said(fmt.tprintf("m%d", k), inks[s.ink].word, out ? "bare line 0" : "in head line 0"), hex(inks[s.ink].color), d, mid, half)
+		shapes += 1; dots += len(d)
+	}
+	holes := 0
+	for l in order do if is_hole(l) do for loop in best[l] {
+		d := dots_of(loop, i32(l), rank)
+		if len(d) < 3 do continue
+		holes += 1
+		line(&tx, &sv, fmt.tprintf("gap%d ink in head through line 0", holes), hex(mean[backdrop]), d, mid, half)
 		shapes += 1; dots += len(d)
 	}
 	for e, k in eyes do if e.hull != nil {

@@ -31,7 +31,7 @@ unpaint.exe examples/tiger.png tiger-shapes.txt tiger.svg
 The [examples](examples) folder holds three paintings and the SVGs Unpaint makes from them.
 
 - The painting: a PNG on a plain background.
-- The shapes: a text file of named colours and shapes, one per line, for a drawing engine that reads them.
+- The shapes: a text file of named colours and shapes, one per line, for a drawing engine that reads them. A shape marked `through` is a hole: the engine should cut it out of everything below.
 - The SVG: optional, the same drawing for a browser or an editor.
 
 ## Eyes
